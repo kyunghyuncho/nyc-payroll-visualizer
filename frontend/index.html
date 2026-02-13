@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NYC Job Salary Predictor & Visualizer</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f9;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            display: flex;
+            gap: 20px;
+            height: 100vh;
+            flex-direction: column;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            margin: 0;
+            color: #2c3e50;
+        }
+
+        .main-content {
+            display: flex;
+            gap: 20px;
+            flex: 1;
+        }
+
+        .input-panel {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .viz-panel {
+            flex: 2;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            resize: vertical;
+            margin-bottom: 10px;
+            font-family: inherit;
+        }
+
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        button:disabled {
+            background-color: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        #plot {
+            width: 100%;
+            height: 100%;
+            flex: 1;
+            min-height: 400px;
+        }
+
+        .results {
+            margin-top: 20px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .result-item {
+            padding: 10px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .result-item:last-child {
+            border-bottom: none;
+        }
+
+        .prediction-box {
+            background: #e8f6f3;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 5px solid #1abc9c;
+        }
+
+        .prediction-title {
+            font-size: 0.9em;
+            color: #7f8c8d;
+        }
+
+        .prediction-value {
+            font-size: 1.5em;
+            color: #16a085;
+            font-weight: bold;
+        }
+
+        .loading {
+            text-align: center;
+            color: #7f8c8d;
+            display: none;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header>
+            <h1>NYC Job Pay Predictor & Visualizer</h1>
+            <p>Enter a job description to predict salary and find similar roles.</p>
+        </header>
+
+        <div class="main-content">
+            <div class="input-panel">
+                <h3>Analyze Job Description</h3>
+                <textarea id="jobDesc"
+                    placeholder="Paste user job description here... (e.g., 'Senior Data Scientist with experience in Python, SQL, and machine learning...')"></textarea>
+                <button id="analyzeBtn" onclick="analyzeJob()">Predict & Visualize</button>
+                <div id="loading" class="loading">Analyzing...</div>
+
+                <div id="resultsArea" class="results" style="display: none;">
+                    <div class="prediction-box">
+                        <div class="prediction-title">Predicted Annual Salary</div>
+                        <div class="prediction-value" id="predSalary">-</div>
+                    </div>
+
+                    <h4>Similar Existing Jobs</h4>
+                    <div id="neighborsList"></div>
+                </div>
+            </div>
+
+            <div class="viz-panel">
+                <div id="plot"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_URL = ''; // Relative path since we are serving from the same origin
+        let existingJobsTrace = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            loadInitialData();
+        });
+
+        async function loadInitialData() {
+            try {
+                const response = await axios.get(`${API_URL}/init-data`);
+                const data = response.data;
+
+                // Prepare Plotly traces
+                const x = data.map(d => d.x);
+                const y = data.map(d => d.y);
+                const text = data.map(d => `${d['Business Title']}<br>$${d.avg_salary.toLocaleString()}`);
+                const salaries = data.map(d => d.avg_salary);
+
+                existingJobsTrace = {
+                    x: x,
+                    y: y,
+                    mode: 'markers',
+                    type: 'scatter',
+                    name: 'Existing Jobs',
+                    text: text,
+                    hoverinfo: 'text',
+                    marker: {
+                        size: 6,
+                        color: salaries,
+                        colorscale: 'Viridis',
+                        opacity: 0.6,
+                        colorbar: { title: 'Salary ($)' }
+                    }
+                };
+
+                const layout = {
+                    title: 'Job Market Landscape (Semantic Map)',
+                    hovermode: 'closest',
+                    xaxis: { title: 'Dimension 1', showgrid: false, zeroline: false },
+                    yaxis: { title: 'Dimension 2', showgrid: false, zeroline: false },
+                    margin: { l: 40, r: 40, t: 40, b: 40 }
+                };
+
+                Plotly.newPlot('plot', [existingJobsTrace], layout);
+
+            } catch (error) {
+                console.error('Error loading initial data:', error);
+                document.getElementById('plot').innerHTML = '<p style="text-align:center; padding-top: 50px; color: red;">Error connecting to API. Is backend running?</p>';
+            }
+        }
+
+        async function analyzeJob() {
+            const desc = document.getElementById('jobDesc').value;
+            if (!desc) return alert('Please enter a description');
+
+            const btn = document.getElementById('analyzeBtn');
+            const loading = document.getElementById('loading');
+            const resultsArea = document.getElementById('resultsArea');
+
+            btn.disabled = true;
+            loading.style.display = 'block';
+            resultsArea.style.display = 'none';
+
+            try {
+                const response = await axios.post(`${API_URL}/analyze-job`, { description: desc });
+                const result = response.data;
+
+                // Update Prediction
+                document.getElementById('predSalary').innerText =
+                    `$${Math.round(result.predicted_salary).toLocaleString()}`;
+
+                // Update Neighbors
+                const neighborsList = document.getElementById('neighborsList');
+                neighborsList.innerHTML = result.nearest_neighbors.map(n => `
+                <div class="result-item">
+                    <strong>${n.title}</strong><br>
+                    Salary: $${n.salary.toLocaleString()}<br>
+                    <small>Similarity: ${(n.similarity_score * 100).toFixed(1)}%</small>
+                </div>
+            `).join('');
+
+                resultsArea.style.display = 'block';
+
+                // Update Plot
+                const newPointTrace = {
+                    x: [result.coordinates.x],
+                    y: [result.coordinates.y],
+                    mode: 'markers',
+                    type: 'scatter',
+                    name: 'Your Job',
+                    text: [`Predicted: $${Math.round(result.predicted_salary).toLocaleString()}`],
+                    marker: {
+                        size: 15,
+                        color: 'red',
+                        symbol: 'x',
+                        line: { width: 2, color: 'white' }
+                    }
+                };
+
+                // Redraw with both traces
+                Plotly.react('plot', [existingJobsTrace, newPointTrace], document.getElementById('plot').layout);
+
+            } catch (error) {
+                console.error('Error analyzing job:', error);
+                alert('Analysis failed. check console.');
+            } finally {
+                btn.disabled = false;
+                loading.style.display = 'none';
+            }
+        }
+    </script>
+
+</body>
+
+</html>

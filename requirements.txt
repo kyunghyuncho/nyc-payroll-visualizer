@@ -1,0 +1,13 @@
+pandas
+numpy
+transformers
+sentence-transformers
+scikit-learn
+joblib
+fastapi
+uvicorn
+pydantic
+plotly
+python-multipart
+pyarrow
+einops
